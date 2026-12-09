@@ -16,7 +16,10 @@ Single zero-dependency Go binary that strips passing noise, ANSI escapes, progre
 Download the latest binary archive from [GitHub Releases](https://github.com/yuga-hashimoto/testslim/releases/latest) (includes `darwin`, `linux`, and `windows` for `amd64` and `arm64` plus `checksums.txt`).
 
 ```bash
-# Install via Go
+# Install via Homebrew (macOS / Linux)
+brew install yuga-hashimoto/tap/testslim
+
+# Or install via Go
 go install github.com/yuga-hashimoto/testslim/cmd/testslim@latest
 
 # Wrap any test command (preserves exit code)

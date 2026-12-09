@@ -7,6 +7,10 @@ Claude Code / Codex / Cursor / Gemini CLI に `go test -v`・`pytest -vv`・`jes
 ## インストールと使い方
 
 ```bash
+# Homebrew（macOS / Linux）
+brew install yuga-hashimoto/tap/testslim
+
+# または Go
 go install github.com/yuga-hashimoto/testslim/cmd/testslim@latest
 
 # コマンドをラップ実行（終了コードを保持）
