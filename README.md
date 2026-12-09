@@ -1,0 +1,76 @@
+# testslim
+
+[![CI](https://github.com/yuga-hashimoto/testslim/actions/workflows/ci.yml/badge.svg)](https://github.com/yuga-hashimoto/testslim/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+
+**Compress verbose test & build logs by 80–95% for AI coding agents.**
+
+Single zero-dependency Go binary that strips passing noise, ANSI escapes, progress output, and `node_modules` stack frames—keeping only the exact failing assertions, user-code stack traces, and summary so **Claude Code**, **Codex**, **Cursor**, and **Gemini CLI** don't burn context windows on test logs.
+
+[日本語版 README](README.ja.md)
+
+## Quickstart
+
+```bash
+# Install via Go
+go install github.com/yuga-hashimoto/testslim/cmd/testslim@latest
+
+# Wrap any test command (preserves exit code)
+testslim -- go test -v ./...
+testslim -- pytest -vv
+testslim -- npm test
+testslim -- ./gradlew testDebugUnitTest
+
+# Or pipe stdin
+npx playwright test 2>&1 | testslim
+
+# Structured JSON output for agent tools / MCP
+npm test 2>&1 | testslim --json
+```
+
+## Supported Frameworks (Auto-Detected)
+
+- **Go (`go test -v`)**
+- **Jest / Vitest**
+- **Pytest**
+- **Playwright**
+- **Gradle / JUnit**
+- **Generic fallback** (extracts error/failure/panic/exception lines)
+
+## Example Output
+
+Before (164 lines, ~1,300 tokens of verbose `go test -v` output):
+
+```text
+=== RUN   TestOk_00
+--- PASS: TestOk_00 (0.00s)
+... (80 passing tests) ...
+=== RUN   TestRefundBoundary
+    refund_test.go:42: expected 0, got -1
+--- FAIL: TestRefundBoundary (0.01s)
+FAIL
+```
+
+After (`testslim -- go test -v ./...`):
+
+```text
+[go] FAIL | 80 passed, 1 failed
+
+1) TestRefundBoundary
+   refund_test.go:42: expected 0, got -1
+
+-- testslim: 164 -> 4 lines | ~1290 -> ~24 tokens (98.1% saved)
+```
+
+## Flags
+
+| Flag | Default | Description |
+| :--- | :--- | :--- |
+| `--format` | `auto` | Force parser: `auto`, `jest`, `pytest`, `go`, `gradle`, `playwright`, `generic` |
+| `--json` | `false` | Emit structured JSON (`framework`, `status`, `summary`, `failures`, `stats`) |
+| `--stats` | `true` | Append line & estimated token savings footer |
+| `--max-details` | `12` | Maximum stack/detail lines retained per failure |
+
+## License
+
+MIT
