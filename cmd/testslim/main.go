@@ -11,7 +11,7 @@ import (
 	"github.com/yuga-hashimoto/testslim/internal/slim"
 )
 
-const version = "0.1.0"
+var version = "0.1.0"
 
 func main() {
 	formatFlag := flag.String("format", "auto", "Input format: auto|jest|pytest|go|gradle|playwright|generic")
