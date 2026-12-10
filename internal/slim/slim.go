@@ -2,6 +2,7 @@ package slim
 
 import (
 	"encoding/json"
+	"encoding/xml"
 	"fmt"
 	"regexp"
 	"strings"
@@ -12,10 +13,13 @@ type Format string
 const (
 	FormatAuto       Format = "auto"
 	FormatJest       Format = "jest"
+	FormatVitest     Format = "vitest"
 	FormatPytest     Format = "pytest"
 	FormatGo         Format = "go"
+	FormatCargo      Format = "cargo"
 	FormatGradle     Format = "gradle"
 	FormatPlaywright Format = "playwright"
+	FormatJUnit      Format = "junit"
 	FormatGeneric    Format = "generic"
 )
 
@@ -55,14 +59,22 @@ func StripANSI(s string) string {
 }
 
 func DetectFormat(raw string) Format {
+	trimmed := strings.TrimSpace(raw)
+	if strings.HasPrefix(trimmed, "<") && (strings.Contains(trimmed, "<testsuite") || strings.Contains(trimmed, "<testsuites")) {
+		return FormatJUnit
+	}
 	lower := strings.ToLower(raw)
 	switch {
 	case strings.Contains(raw, "=== RUN ") || strings.Contains(raw, "--- FAIL:") || strings.Contains(raw, "--- PASS:"):
 		return FormatGo
+	case strings.Contains(raw, "running ") && (strings.Contains(raw, "test result:") || (strings.Contains(raw, "test ") && (strings.Contains(raw, "... ok") || strings.Contains(raw, "... FAILED")))):
+		return FormatCargo
 	case strings.Contains(raw, "============================= test session starts") || strings.Contains(raw, "short test summary info"):
 		return FormatPytest
 	case strings.Contains(raw, "Running ") && strings.Contains(lower, "using ") && strings.Contains(lower, "worker"):
 		return FormatPlaywright
+	case strings.Contains(raw, "Test Files") && (strings.Contains(raw, "Tests") || strings.Contains(raw, "FAIL") || strings.Contains(raw, "Duration")):
+		return FormatVitest
 	case strings.Contains(raw, "PASS ") && (strings.Contains(raw, "Test Suites:") || strings.Contains(raw, "FAIL ")):
 		return FormatJest
 	case strings.Contains(raw, "> Task :") || strings.Contains(raw, "BUILD FAILED") || strings.Contains(raw, "BUILD SUCCESSFUL"):
@@ -88,14 +100,20 @@ func Compress(raw string, fmtChoice Format, maxDetails int) Result {
 	switch detected {
 	case FormatGo:
 		res = parseGo(clean, maxDetails)
+	case FormatCargo:
+		res = parseCargo(clean, maxDetails)
 	case FormatPytest:
 		res = parsePytest(clean, maxDetails)
+	case FormatVitest:
+		res = parseVitest(clean, maxDetails)
 	case FormatJest:
 		res = parseJest(clean, maxDetails)
 	case FormatPlaywright:
 		res = parsePlaywright(clean, maxDetails)
 	case FormatGradle:
 		res = parseGradle(clean, maxDetails)
+	case FormatJUnit:
+		res = parseJUnit(clean, maxDetails)
 	default:
 		res = parseGeneric(clean, maxDetails)
 	}
@@ -426,6 +444,230 @@ func parseGradle(clean string, maxDetails int) Result {
 	}
 	status := "pass"
 	if len(failures) > 0 || strings.Contains(summary, "FAILED") {
+		status = "fail"
+	}
+	return Result{Status: status, Summary: summary, Failures: failures}
+}
+
+func parseVitest(clean string, maxDetails int) Result {
+	lines := strings.Split(clean, "\n")
+	var failures []Failure
+	var summaryParts []string
+	var cur *Failure
+
+	for _, line := range lines {
+		trim := strings.TrimSpace(line)
+		if strings.HasPrefix(trim, "✓ ") || strings.HasPrefix(trim, "↓ ") {
+			continue
+		}
+		if strings.HasPrefix(trim, "FAIL  ") || strings.HasPrefix(trim, "FAIL ") {
+			rest := strings.TrimSpace(strings.TrimPrefix(trim, "FAIL"))
+			if strings.Contains(rest, " > ") {
+				parts := strings.SplitN(rest, " > ", 2)
+				failures = append(failures, Failure{
+					File: strings.TrimSpace(parts[0]),
+					Test: strings.TrimSpace(parts[1]),
+				})
+				cur = &failures[len(failures)-1]
+			} else if rest != "" {
+				cur = nil
+			}
+			continue
+		}
+		if strings.HasPrefix(trim, "Test Files ") || strings.HasPrefix(trim, "Tests ") {
+			summaryParts = append(summaryParts, strings.Join(strings.Fields(trim), " "))
+			cur = nil
+			continue
+		}
+		if strings.HasPrefix(trim, "⎯⎯⎯") {
+			cur = nil
+			continue
+		}
+		if cur != nil && trim != "" && !nodeModFrame.MatchString(line) && !strings.Contains(trim, "node_modules/") {
+			if strings.HasPrefix(trim, "AssertionError:") ||
+				strings.HasPrefix(trim, "Error:") ||
+				strings.HasPrefix(trim, "TypeError:") ||
+				strings.HasPrefix(trim, "Expected") ||
+				strings.HasPrefix(trim, "Received") ||
+				strings.HasPrefix(trim, "- Expected") ||
+				strings.HasPrefix(trim, "+ Received") ||
+				strings.HasPrefix(trim, "❯ ") ||
+				strings.HasPrefix(trim, "at ") {
+				if cur.Message == "" {
+					cur.Message = trim
+				} else if len(cur.Details) < maxDetails {
+					cur.Details = append(cur.Details, trim)
+				}
+			}
+		}
+	}
+
+	status := "pass"
+	if len(failures) > 0 || strings.Contains(strings.Join(summaryParts, " "), "failed") {
+		status = "fail"
+	}
+	return Result{Status: status, Summary: strings.Join(summaryParts, " | "), Failures: failures}
+}
+
+func parseCargo(clean string, maxDetails int) Result {
+	lines := strings.Split(clean, "\n")
+	var failures []Failure
+	byName := map[string]int{}
+	var summary string
+	var cur *Failure
+	passed, failed := 0, 0
+
+	stdoutHeader := regexp.MustCompile(`^----\s+(.+?)\s+stdout\s+----$`)
+
+	for _, line := range lines {
+		trim := strings.TrimSpace(line)
+		if strings.HasPrefix(trim, "test ") && strings.HasSuffix(trim, "... ok") {
+			passed++
+			continue
+		}
+		if strings.HasPrefix(trim, "test ") && strings.HasSuffix(trim, "... FAILED") {
+			failed++
+			name := strings.TrimSpace(strings.TrimSuffix(strings.TrimPrefix(trim, "test "), "... FAILED"))
+			if _, exists := byName[name]; !exists {
+				byName[name] = len(failures)
+				failures = append(failures, Failure{Test: name})
+			}
+			continue
+		}
+		if m := stdoutHeader.FindStringSubmatch(trim); m != nil {
+			name := strings.TrimSpace(m[1])
+			idx, exists := byName[name]
+			if !exists {
+				idx = len(failures)
+				byName[name] = idx
+				failures = append(failures, Failure{Test: name})
+			}
+			cur = &failures[idx]
+			continue
+		}
+		if trim == "failures:" || strings.HasPrefix(trim, "test result:") {
+			cur = nil
+			if strings.HasPrefix(trim, "test result:") {
+				summary = trim
+			}
+			continue
+		}
+		if cur != nil && trim != "" && !strings.HasPrefix(trim, "note: run with `RUST_BACKTRACE") {
+			if cur.Message == "" {
+				cur.Message = trim
+			} else if len(cur.Details) < maxDetails {
+				cur.Details = append(cur.Details, trim)
+			}
+		}
+	}
+
+	if summary == "" {
+		summary = fmt.Sprintf("%d passed, %d failed", passed, failed)
+	}
+	status := "pass"
+	if failed > 0 || len(failures) > 0 || strings.Contains(summary, "FAILED") {
+		status = "fail"
+	}
+	return Result{Status: status, Summary: summary, Failures: failures}
+}
+
+type junitTestSuites struct {
+	Suites []junitTestSuite `xml:"testsuite"`
+}
+
+type junitTestSuite struct {
+	Name      string          `xml:"name,attr"`
+	Tests     int             `xml:"tests,attr"`
+	Failures  int             `xml:"failures,attr"`
+	Errors    int             `xml:"errors,attr"`
+	Skipped   int             `xml:"skipped,attr"`
+	TestCases []junitTestCase `xml:"testcase"`
+}
+
+type junitTestCase struct {
+	ClassName string          `xml:"classname,attr"`
+	Name      string          `xml:"name,attr"`
+	Failure   []junitFailNode `xml:"failure"`
+	Error     []junitFailNode `xml:"error"`
+}
+
+type junitFailNode struct {
+	Message string `xml:"message,attr"`
+	Type    string `xml:"type,attr"`
+	Body    string `xml:",chardata"`
+}
+
+func parseJUnit(clean string, maxDetails int) Result {
+	trimmed := strings.TrimSpace(clean)
+	var suites []junitTestSuite
+
+	var rootSuites junitTestSuites
+	if err := xml.Unmarshal([]byte(trimmed), &rootSuites); err == nil && len(rootSuites.Suites) > 0 {
+		suites = rootSuites.Suites
+	} else {
+		var single junitTestSuite
+		if err := xml.Unmarshal([]byte(trimmed), &single); err == nil && (len(single.TestCases) > 0 || single.Tests > 0 || single.Name != "") {
+			suites = []junitTestSuite{single}
+		} else {
+			return parseGeneric(clean, maxDetails)
+		}
+	}
+
+	totalTests, totalFailed, totalErrors, totalSkipped := 0, 0, 0, 0
+	var failures []Failure
+
+	for _, s := range suites {
+		if s.Tests > 0 {
+			totalTests += s.Tests
+		} else {
+			totalTests += len(s.TestCases)
+		}
+		totalFailed += s.Failures
+		totalErrors += s.Errors
+		totalSkipped += s.Skipped
+
+		for _, tc := range s.TestCases {
+			nodes := append([]junitFailNode{}, tc.Failure...)
+			nodes = append(nodes, tc.Error...)
+			for _, fn := range nodes {
+				testName := tc.Name
+				if tc.ClassName != "" {
+					testName = tc.ClassName + "::" + tc.Name
+				}
+				msg := strings.TrimSpace(fn.Message)
+				var details []string
+				for _, line := range strings.Split(strings.TrimSpace(fn.Body), "\n") {
+					t := strings.TrimSpace(line)
+					if t == "" || strings.Contains(t, "node_modules/") {
+						continue
+					}
+					if msg == "" {
+						msg = t
+					} else if len(details) < maxDetails {
+						details = append(details, t)
+					}
+				}
+				if msg == "" && fn.Type != "" {
+					msg = fn.Type
+				}
+				failures = append(failures, Failure{
+					Test:    testName,
+					File:    s.Name,
+					Message: msg,
+					Details: details,
+				})
+			}
+		}
+	}
+
+	failCount := maxInt(totalFailed+totalErrors, len(failures))
+	passed := maxInt(0, totalTests-failCount-totalSkipped)
+	summary := fmt.Sprintf("%d passed, %d failed", passed, failCount)
+	if totalSkipped > 0 {
+		summary += fmt.Sprintf(", %d skipped", totalSkipped)
+	}
+	status := "pass"
+	if failCount > 0 {
 		status = "fail"
 	}
 	return Result{Status: status, Summary: summary, Failures: failures}
