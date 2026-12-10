@@ -14,10 +14,12 @@ import (
 var version = "0.1.0"
 
 func main() {
-	formatFlag := flag.String("format", "auto", "Input format: auto|jest|pytest|go|gradle|playwright|generic")
+	formatFlag := flag.String("format", "auto", "Input format: auto|jest|vitest|pytest|go|cargo|gradle|playwright|junit|generic")
 	jsonFlag := flag.Bool("json", false, "Output structured JSON for AI agents")
 	statsFlag := flag.Bool("stats", true, "Show line and token savings footer in text output")
 	maxDetails := flag.Int("max-details", 12, "Max detail lines per failure")
+	saveRaw := flag.String("save-raw", "", "Optional file path to save the full uncompressed raw output")
+	saveRawOnFail := flag.Bool("save-raw-on-fail", false, "Only write --save-raw when tests fail")
 	verFlag := flag.Bool("version", false, "Print version")
 	flag.Parse()
 
@@ -55,6 +57,11 @@ func main() {
 	}
 
 	res := slim.Compress(string(raw), slim.Format(*formatFlag), *maxDetails)
+	if *saveRaw != "" && (!*saveRawOnFail || exitCode != 0 || res.Status == "fail") {
+		if err := os.WriteFile(*saveRaw, raw, 0o644); err != nil {
+			fmt.Fprintf(os.Stderr, "testslim: save-raw error: %v\n", err)
+		}
+	}
 	if *jsonFlag {
 		out, err := res.RenderJSON()
 		if err != nil {

@@ -104,3 +104,107 @@ func TestCompressGradle(t *testing.T) {
 		t.Fatalf("expected gradle failures")
 	}
 }
+
+func TestCompressVitest(t *testing.T) {
+	var b strings.Builder
+	for i := 0; i < 45; i++ {
+		fmt.Fprintf(&b, " ✓ src/utils/helper%d.test.ts (12 tests) 14ms\n", i)
+	}
+	b.WriteString(" ❯ src/cart/discount.test.ts (3 tests | 1 failed) 21ms\n")
+	b.WriteString("⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯\n")
+	b.WriteString(" FAIL  src/cart/discount.test.ts > DiscountEngine > caps percentage at 100%\n")
+	b.WriteString("AssertionError: expected 120 to be 100\n")
+	b.WriteString("- Expected\n")
+	b.WriteString("+ Received\n")
+	b.WriteString(" ❯ src/cart/discount.test.ts:44:21\n")
+	b.WriteString("   at runTest (node_modules/@vitest/runner/dist/index.js:110:9)\n")
+	b.WriteString("⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯\n")
+	b.WriteString(" Test Files  1 failed | 45 passed (46)\n")
+	b.WriteString("      Tests  1 failed | 542 passed (543)\n")
+
+	res := Compress(b.String(), FormatAuto, 10)
+	if res.Framework != "vitest" {
+		t.Fatalf("expected vitest, got %s", res.Framework)
+	}
+	if res.Status != "fail" || len(res.Failures) != 1 {
+		t.Fatalf("unexpected vitest result: %+v", res)
+	}
+	if res.Failures[0].File != "src/cart/discount.test.ts" {
+		t.Fatalf("expected file src/cart/discount.test.ts, got %s", res.Failures[0].File)
+	}
+	out := res.RenderText(false)
+	if strings.Contains(out, "node_modules") {
+		t.Fatalf("expected node_modules stripped")
+	}
+	if res.Stats.TokenReduction < 70.0 {
+		t.Fatalf("expected >70%% reduction, got %.1f%%", res.Stats.TokenReduction)
+	}
+}
+
+func TestCompressCargo(t *testing.T) {
+	var b strings.Builder
+	b.WriteString("running 61 tests\n")
+	for i := 0; i < 60; i++ {
+		fmt.Fprintf(&b, "test parser::tests::case_%02d ... ok\n", i)
+	}
+	b.WriteString("test parser::tests::handles_empty_input ... FAILED\n\n")
+	b.WriteString("failures:\n\n")
+	b.WriteString("---- parser::tests::handles_empty_input stdout ----\n")
+	b.WriteString("thread 'parser::tests::handles_empty_input' panicked at src/parser.rs:91:9:\n")
+	b.WriteString("assertion `left == right` failed\n")
+	b.WriteString("  left: 1\n")
+	b.WriteString(" right: 0\n")
+	b.WriteString("note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n\n")
+	b.WriteString("failures:\n")
+	b.WriteString("    parser::tests::handles_empty_input\n\n")
+	b.WriteString("test result: FAILED. 60 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.12s\n")
+
+	res := Compress(b.String(), FormatAuto, 10)
+	if res.Framework != "cargo" {
+		t.Fatalf("expected cargo, got %s", res.Framework)
+	}
+	if res.Status != "fail" || len(res.Failures) != 1 {
+		t.Fatalf("unexpected cargo result: %+v", res)
+	}
+	if res.Failures[0].Test != "parser::tests::handles_empty_input" {
+		t.Fatalf("unexpected cargo test name: %s", res.Failures[0].Test)
+	}
+	if !strings.Contains(res.Failures[0].Message, "src/parser.rs:91:9") {
+		t.Fatalf("expected panic location in message, got: %s", res.Failures[0].Message)
+	}
+	if res.Stats.TokenReduction < 75.0 {
+		t.Fatalf("expected >75%% reduction, got %.1f%%", res.Stats.TokenReduction)
+	}
+}
+
+func TestCompressJUnit(t *testing.T) {
+	var b strings.Builder
+	b.WriteString(`<?xml version="1.0" encoding="UTF-8"?>` + "\n")
+	b.WriteString(`<testsuites>` + "\n")
+	b.WriteString(`  <testsuite name="api-suite" tests="41" failures="1" errors="0" skipped="1">` + "\n")
+	for i := 0; i < 39; i++ {
+		fmt.Fprintf(&b, `    <testcase classname="com.example.ApiTest" name="testOk%02d" time="0.01"/>`+"\n", i)
+	}
+	b.WriteString(`    <testcase classname="com.example.ApiTest" name="testTimeout" time="0.50">` + "\n")
+	b.WriteString(`      <failure message="expected 200 but got 504" type="AssertionError">com.example.ApiTest.testTimeout(ApiTest.java:77)</failure>` + "\n")
+	b.WriteString(`    </testcase>` + "\n")
+	b.WriteString(`  </testsuite>` + "\n")
+	b.WriteString(`</testsuites>` + "\n")
+
+	res := Compress(b.String(), FormatAuto, 10)
+	if res.Framework != "junit" {
+		t.Fatalf("expected junit, got %s", res.Framework)
+	}
+	if res.Status != "fail" || len(res.Failures) != 1 {
+		t.Fatalf("unexpected junit result: %+v", res)
+	}
+	if res.Failures[0].Test != "com.example.ApiTest::testTimeout" {
+		t.Fatalf("unexpected junit test name: %s", res.Failures[0].Test)
+	}
+	if res.Failures[0].Message != "expected 200 but got 504" {
+		t.Fatalf("unexpected junit message: %s", res.Failures[0].Message)
+	}
+	if !strings.Contains(res.Summary, "39 passed, 1 failed, 1 skipped") {
+		t.Fatalf("unexpected junit summary: %s", res.Summary)
+	}
+}

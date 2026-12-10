@@ -38,10 +38,13 @@ npm test 2>&1 | testslim --json
 ## Supported Frameworks (Auto-Detected)
 
 - **Go (`go test -v`)**
-- **Jest / Vitest**
+- **Jest**
+- **Vitest**
 - **Pytest**
 - **Playwright**
-- **Gradle / JUnit**
+- **Cargo (`cargo test`)**
+- **Gradle**
+- **JUnit XML** (CI reports from Maven, Gradle, pytest `--junitxml`, Jest, PHPUnit, etc.)
 - **Generic fallback** (extracts error/failure/panic/exception lines)
 
 ## Example Output
@@ -73,10 +76,28 @@ After (`testslim -- go test -v ./...`):
 
 | Flag | Default | Description |
 | :--- | :--- | :--- |
-| `--format` | `auto` | Force parser: `auto`, `jest`, `pytest`, `go`, `gradle`, `playwright`, `generic` |
+| `--format` | `auto` | Force parser: `auto`, `jest`, `vitest`, `pytest`, `go`, `cargo`, `gradle`, `playwright`, `junit`, `generic` |
 | `--json` | `false` | Emit structured JSON (`framework`, `status`, `summary`, `failures`, `stats`) |
 | `--stats` | `true` | Append line & estimated token savings footer |
 | `--max-details` | `12` | Maximum stack/detail lines retained per failure |
+| `--save-raw` | `""` | Write the full uncompressed raw output to a file path for deep inspection |
+| `--save-raw-on-fail` | `false` | Only write `--save-raw` when tests fail |
+
+## Claude Code Hook Tip
+
+Keep raw logs out of your agent context automatically while saving full failure logs to `/tmp/last-test.log`:
+
+```bash
+testslim --save-raw /tmp/last-test.log --save-raw-on-fail -- cargo test
+testslim --save-raw /tmp/last-test.log --save-raw-on-fail -- npx vitest run
+cat reports/junit.xml | testslim --format junit
+```
+
+## Related QA & AI-Agent OSS
+
+- [qa-skills](https://github.com/yuga-hashimoto/qa-skills) — 12 QA & test-engineering Agent Skills for Claude Code, Codex, Cursor, and Gemini CLI
+- [mobcli](https://github.com/yuga-hashimoto/mobcli) — Token-efficient Go CLI for Android ADB & iOS Simulator automation
+- [testlint-ai](https://github.com/yuga-hashimoto/testlint-ai) — Zero-dependency linter & GitHub Action catching AI-generated test theater
 
 ## License
 
