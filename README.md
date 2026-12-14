@@ -83,9 +83,29 @@ After (`testslim -- go test -v ./...`):
 | `--save-raw` | `""` | Write the full uncompressed raw output to a file path for deep inspection |
 | `--save-raw-on-fail` | `false` | Only write `--save-raw` when tests fail |
 
-## Claude Code Hook Tip
+## Auto-Compress in Claude Code (Built-in PreToolUse Hook)
 
-Keep raw logs out of your agent context automatically while saving full failure logs to `/tmp/last-test.log`:
+No `jq` or shell scripts required. Add `testslim hook claude` to `.claude/settings.json` (or run `testslim hook claude --print-config`) and Claude Code will automatically wrap `go test`, `pytest`, `vitest`, `jest`, `cargo test`, `playwright`, and `./gradlew test` while saving full raw failure logs to `/tmp/testslim-last.log`:
+
+```json
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "testslim hook claude"
+          }
+        ]
+      }
+    ]
+  }
+}
+```
+
+Or invoke directly from the terminal:
 
 ```bash
 testslim --save-raw /tmp/last-test.log --save-raw-on-fail -- cargo test

@@ -8,12 +8,18 @@ import (
 	"os"
 	"os/exec"
 
+	"github.com/yuga-hashimoto/testslim/internal/hook"
 	"github.com/yuga-hashimoto/testslim/internal/slim"
 )
 
-var version = "0.1.0"
+var version = "0.2.0"
 
 func main() {
+	if len(os.Args) >= 3 && os.Args[1] == "hook" && os.Args[2] == "claude" {
+		runClaudeHook(os.Args[3:])
+		return
+	}
+
 	formatFlag := flag.String("format", "auto", "Input format: auto|jest|vitest|pytest|go|cargo|gradle|playwright|junit|generic")
 	jsonFlag := flag.Bool("json", false, "Output structured JSON for AI agents")
 	statsFlag := flag.Bool("stats", true, "Show line and token savings footer in text output")
@@ -76,4 +82,25 @@ func main() {
 	if exitCode != 0 {
 		os.Exit(exitCode)
 	}
+}
+
+func runClaudeHook(args []string) {
+	fs := flag.NewFlagSet("hook claude", flag.ExitOnError)
+	printConfig := fs.Bool("print-config", false, "Print ready-to-paste .claude/settings.json snippet")
+	saveRaw := fs.String("save-raw", "", "File path for --save-raw on failure (default: OS temp dir)")
+	_ = fs.Parse(args)
+
+	if *printConfig {
+		fmt.Print(hook.SettingsSnippet())
+		return
+	}
+	payload, err := io.ReadAll(os.Stdin)
+	if err != nil {
+		return
+	}
+	out, rewritten, err := hook.RewriteClaudePreToolUse(payload, *saveRaw)
+	if err != nil || !rewritten {
+		return
+	}
+	fmt.Print(out)
 }

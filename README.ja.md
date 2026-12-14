@@ -22,6 +22,9 @@ testslim -- pytest -vv
 # パイプ入力・JUnit XML・JSON出力
 cat reports/junit.xml | testslim --format junit
 npm test 2>&1 | testslim --json
+
+# Claude Code PreToolUse Hook 設定スニペット出力（jq不要・自動でテストコマンドを圧縮）
+testslim hook claude --print-config
 ```
 
 ## 関連OSS
