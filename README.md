@@ -47,6 +47,29 @@ npm test 2>&1 | testslim --json
 - **JUnit XML** (CI reports from Maven, Gradle, pytest `--junitxml`, Jest, PHPUnit, etc.)
 - **Generic fallback** (extracts error/failure/panic/exception lines)
 
+## Reproducible Benchmarks (`testslim bench`)
+
+Measured locally with `testslim bench` (each scenario includes passing suite noise + 1 real failing assertion):
+
+| Scenario | Framework | Lines (Before -> After) | Est. Tokens (Before -> After) | Reduction |
+| :--- | :--- | ---: | ---: | ---: |
+| Go (80 pass, 1 fail) | `go` | 164 -> 4 | ~1397 -> ~25 | **98.2%** |
+| Vitest (60 files pass, 1 fail) | `vitest` | 70 -> 1 | ~848 -> ~22 | **97.4%** |
+| Pytest (60 pass, 1 fail) | `pytest` | 75 -> 6 | ~978 -> ~45 | **95.4%** |
+| Cargo (60 pass, 1 fail) | `cargo` | 75 -> 7 | ~639 -> ~71 | **88.9%** |
+| JUnit XML (79 pass, 1 fail) | `junit` | 82 -> 5 | ~1549 -> ~33 | **97.9%** |
+
+## Track Your Local Savings (`testslim stats`)
+
+Every run is tallied locally in your user cache directory (disable anytime with `TESTSLIM_NO_STATS=1`):
+
+```bash
+testslim stats          # Total + today + per-framework token savings
+testslim stats --json   # JSON output for dashboards / scripts
+testslim stats --reset  # Clear local history
+testslim bench          # Reproduce the benchmark table above locally
+```
+
 ## Example Output
 
 Before (164 lines, ~1,300 tokens of verbose `go test -v` output):
@@ -115,7 +138,7 @@ cat reports/junit.xml | testslim --format junit
 
 ## Related QA & AI-Agent OSS
 
-- [qa-skills](https://github.com/yuga-hashimoto/qa-skills) — 12 QA & test-engineering Agent Skills for Claude Code, Codex, Cursor, and Gemini CLI
+- [qa-skills](https://github.com/yuga-hashimoto/qa-skills) — 15 QA & test-engineering Agent Skills for Claude Code, Codex, Cursor, and Gemini CLI
 - [mobcli](https://github.com/yuga-hashimoto/mobcli) — Token-efficient Go CLI for Android ADB & iOS Simulator automation
 - [testlint-ai](https://github.com/yuga-hashimoto/testlint-ai) — Zero-dependency linter & GitHub Action catching AI-generated test theater
 
