@@ -2,21 +2,33 @@ package main
 
 import (
 	"bytes"
+	"encoding/json"
 	"flag"
 	"fmt"
 	"io"
 	"os"
 	"os/exec"
+	"time"
 
+	"github.com/yuga-hashimoto/testslim/internal/bench"
 	"github.com/yuga-hashimoto/testslim/internal/hook"
 	"github.com/yuga-hashimoto/testslim/internal/slim"
+	"github.com/yuga-hashimoto/testslim/internal/stats"
 )
 
-var version = "0.2.0"
+var version = "0.3.0"
 
 func main() {
 	if len(os.Args) >= 3 && os.Args[1] == "hook" && os.Args[2] == "claude" {
 		runClaudeHook(os.Args[3:])
+		return
+	}
+	if len(os.Args) >= 2 && os.Args[1] == "stats" {
+		runStats(os.Args[2:])
+		return
+	}
+	if len(os.Args) >= 2 && os.Args[1] == "bench" {
+		runBench(os.Args[2:])
 		return
 	}
 
@@ -63,6 +75,7 @@ func main() {
 	}
 
 	res := slim.Compress(string(raw), slim.Format(*formatFlag), *maxDetails)
+	_ = stats.Record(stats.DefaultPath(), res)
 	if *saveRaw != "" && (!*saveRawOnFail || exitCode != 0 || res.Status == "fail") {
 		if err := os.WriteFile(*saveRaw, raw, 0o644); err != nil {
 			fmt.Fprintf(os.Stderr, "testslim: save-raw error: %v\n", err)
@@ -103,4 +116,47 @@ func runClaudeHook(args []string) {
 		return
 	}
 	fmt.Print(out)
+}
+
+func runStats(args []string) {
+	fs := flag.NewFlagSet("stats", flag.ExitOnError)
+	asJSON := fs.Bool("json", false, "Output JSON summary")
+	reset := fs.Bool("reset", false, "Clear local savings history")
+	_ = fs.Parse(args)
+
+	p := stats.DefaultPath()
+	if *reset {
+		if err := stats.Reset(p); err != nil {
+			fmt.Fprintf(os.Stderr, "testslim stats: reset failed: %v\n", err)
+			os.Exit(1)
+		}
+		fmt.Println("testslim stats: history cleared.")
+		return
+	}
+	entries, err := stats.Load(p)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "testslim stats: load failed: %v\n", err)
+		os.Exit(1)
+	}
+	sum := stats.Summarize(entries, time.Now().UTC())
+	if *asJSON {
+		b, _ := json.MarshalIndent(sum, "", "  ")
+		fmt.Println(string(b))
+		return
+	}
+	fmt.Print(stats.RenderText(sum))
+}
+
+func runBench(args []string) {
+	fs := flag.NewFlagSet("bench", flag.ExitOnError)
+	asJSON := fs.Bool("json", false, "Output JSON benchmark results")
+	_ = fs.Parse(args)
+
+	results := bench.RunAll()
+	if *asJSON {
+		b, _ := json.MarshalIndent(results, "", "  ")
+		fmt.Println(string(b))
+		return
+	}
+	fmt.Print(bench.RenderMarkdown(results))
 }
