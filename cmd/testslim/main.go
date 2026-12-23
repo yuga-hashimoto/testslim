@@ -16,11 +16,15 @@ import (
 	"github.com/yuga-hashimoto/testslim/internal/stats"
 )
 
-var version = "0.3.0"
+var version = "0.4.0"
 
 func main() {
 	if len(os.Args) >= 3 && os.Args[1] == "hook" && os.Args[2] == "claude" {
 		runClaudeHook(os.Args[3:])
+		return
+	}
+	if len(os.Args) >= 3 && os.Args[1] == "hook" && os.Args[2] == "gemini" {
+		runGeminiHook(os.Args[3:])
 		return
 	}
 	if len(os.Args) >= 2 && os.Args[1] == "stats" {
@@ -113,6 +117,29 @@ func runClaudeHook(args []string) {
 	}
 	out, rewritten, err := hook.RewriteClaudePreToolUse(payload, *saveRaw)
 	if err != nil || !rewritten {
+		return
+	}
+	fmt.Print(out)
+}
+
+func runGeminiHook(args []string) {
+	fs := flag.NewFlagSet("hook gemini", flag.ExitOnError)
+	printCfg := fs.Bool("print-config", false, "Print ready-to-paste .gemini/settings.json snippet")
+	saveRaw := fs.String("save-raw", "", "Override raw failure log path")
+	_ = fs.Parse(args)
+
+	if *printCfg {
+		fmt.Print(hook.GeminiSettingsSnippet())
+		return
+	}
+	payload, err := io.ReadAll(os.Stdin)
+	if err != nil {
+		fmt.Println("{}")
+		return
+	}
+	out, _, err := hook.RewriteGeminiBeforeTool(payload, *saveRaw)
+	if err != nil {
+		fmt.Println("{}")
 		return
 	}
 	fmt.Print(out)

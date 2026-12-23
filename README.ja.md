@@ -23,8 +23,9 @@ testslim -- pytest -vv
 cat reports/junit.xml | testslim --format junit
 npm test 2>&1 | testslim --json
 
-# Claude Code PreToolUse Hook 設定スニペット出力（jq不要・自動でテストコマンドを圧縮）
+# Claude Code / Gemini CLI 向け自動圧縮 Hook 設定スニペット出力（jq不要）
 testslim hook claude --print-config
+testslim hook gemini --print-config
 
 # ローカルの累計トークン削減量を確認・再現ベンチマークを実行
 testslim stats
@@ -43,7 +44,7 @@ testslim bench
 
 ## 関連OSS
 
-- [qa-skills](https://github.com/yuga-hashimoto/qa-skills) — QA・テスト設計向け Agent Skills 15種
+- [qa-skills](https://github.com/yuga-hashimoto/qa-skills) — QA・テスト設計向け Agent Skills 16種（Claude Code Plugin Marketplace 対応）
 - [mobcli](https://github.com/yuga-hashimoto/mobcli) — Android ADB / iOS Simulator 向けトークン節約CLI
 - [testlint-ai](https://github.com/yuga-hashimoto/testlint-ai) — AI生成テストの形骸化（テストシアター）を検出するリンター＆GitHub Action
 
