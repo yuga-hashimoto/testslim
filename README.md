@@ -106,9 +106,11 @@ After (`testslim -- go test -v ./...`):
 | `--save-raw` | `""` | Write the full uncompressed raw output to a file path for deep inspection |
 | `--save-raw-on-fail` | `false` | Only write `--save-raw` when tests fail |
 
-## Auto-Compress in Claude Code (Built-in PreToolUse Hook)
+## Auto-Compress in Claude Code & Gemini CLI (Built-in Hooks)
 
-No `jq` or shell scripts required. Add `testslim hook claude` to `.claude/settings.json` (or run `testslim hook claude --print-config`) and Claude Code will automatically wrap `go test`, `pytest`, `vitest`, `jest`, `cargo test`, `playwright`, and `./gradlew test` while saving full raw failure logs to `/tmp/testslim-last.log`:
+No `jq` or shell scripts required. Both hooks automatically wrap `go test`, `pytest`, `vitest`, `jest`, `cargo test`, `playwright`, and `./gradlew test` while saving full raw failure logs to `/tmp/testslim-last.log`:
+
+- **Claude Code** (`.claude/settings.json` via `testslim hook claude --print-config`):
 
 ```json
 {
@@ -128,6 +130,27 @@ No `jq` or shell scripts required. Add `testslim hook claude` to `.claude/settin
 }
 ```
 
+- **Gemini CLI** (`.gemini/settings.json` via `testslim hook gemini --print-config`):
+
+```json
+{
+  "hooks": {
+    "BeforeTool": [
+      {
+        "matcher": "run_shell_command",
+        "hooks": [
+          {
+            "name": "testslim",
+            "type": "command",
+            "command": "testslim hook gemini"
+          }
+        ]
+      }
+    ]
+  }
+}
+```
+
 Or invoke directly from the terminal:
 
 ```bash
@@ -138,7 +161,7 @@ cat reports/junit.xml | testslim --format junit
 
 ## Related QA & AI-Agent OSS
 
-- [qa-skills](https://github.com/yuga-hashimoto/qa-skills) — 15 QA & test-engineering Agent Skills for Claude Code, Codex, Cursor, and Gemini CLI
+- [qa-skills](https://github.com/yuga-hashimoto/qa-skills) — 16 QA & test-engineering Agent Skills (with Claude Code Plugin Marketplace support)
 - [mobcli](https://github.com/yuga-hashimoto/mobcli) — Token-efficient Go CLI for Android ADB & iOS Simulator automation
 - [testlint-ai](https://github.com/yuga-hashimoto/testlint-ai) — Zero-dependency linter & GitHub Action catching AI-generated test theater
 
